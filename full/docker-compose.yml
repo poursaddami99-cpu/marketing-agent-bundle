@@ -1,0 +1,231 @@
+# Hermes Marketing Agent — full stack
+# Usage: docker compose up -d
+# All services share the 'marketing-net' network and 'marketing_pg' postgres (except mailcow which has its own)
+# Resource limits tuned for M4 16GB.
+
+networks:
+  marketing-net:
+    driver: bridge
+    name: marketing-net
+
+volumes:
+  pg_data:
+  pg_listmonk:
+  pg_twenty:
+  redis_data:
+  postiz_uploads:
+  mailcow_vol:
+  ollama_data:
+  caddy_data:
+  caddy_config:
+
+services:
+  # ─── Postgres (shared by Postiz, Listmonk, Twenty) ────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: marketing-pg
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-marketing}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+      POSTGRES_DB: ${POSTGRES_DB:-marketing}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-marketing}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [marketing-net]
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+  # ─── Redis (Postiz queue) ─────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: marketing-redis
+    restart: unless-stopped
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks: [marketing-net]
+    deploy:
+      resources:
+        limits:
+          memory: 320M
+
+  # ─── Postiz ───────────────────────────────────────────────────────────
+  postiz:
+    image: ghcr.io/gitroomhq/postiz-app:latest
+    container_name: marketing-postiz
+    restart: unless-stopped
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-marketing}:${POSTGRES_PASSWORD:-changeme}@postgres:5432/${POSTGRES_DB:-marketing}
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${POSTIZ_JWT_SECRET}
+      BACKEND_DOMAIN: ${POSTIZ_BACKEND_DOMAIN:-http://localhost:4200/api}
+      FRONTEND_DOMAIN: ${POSTIZ_FRONTEND_DOMAIN:-http://localhost:4200}
+      # AI features (optional) — agent uses local Ollama, leave blank
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      STORAGE_URL: postiz_uploads
+      NEXT_PUBLIC_BACKEND_URL: ${POSTIZ_BACKEND_DOMAIN:-http://localhost:4200/api}
+    volumes:
+      - postiz_uploads:/app/uploads
+    ports:
+      - "4200:4200"
+    networks: [marketing-net]
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+
+  # ─── listmonk ─────────────────────────────────────────────────────────
+  listmonk-db:
+    image: postgres:16-alpine
+    container_name: marketing-listmonk-pg
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: listmonk
+      POSTGRES_PASSWORD: ${LISTMONK_DB_PASSWORD:-listmonk}
+      POSTGRES_DB: listmonk
+    volumes:
+      - pg_listmonk:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U listmonk"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [marketing-net]
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  listmonk:
+    image: listmonk/listmonk:latest
+    container_name: marketing-listmonk
+    restart: unless-stopped
+    depends_on:
+      listmonk-db: {condition: service_healthy}
+    command: ["--config", "/etc/listmonk/config.toml"]
+    volumes:
+      - ./config/listmonk.toml:/etc/listmonk/config.toml:ro
+    ports:
+      - "9000:9000"
+    networks: [marketing-net]
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  # ─── Twenty CRM ───────────────────────────────────────────────────────
+  twenty-db:
+    image: postgres:16-alpine
+    container_name: marketing-twenty-pg
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: twenty
+      POSTGRES_PASSWORD: ${TWENTY_DB_PASSWORD:-twenty}
+      POSTGRES_DB: twenty
+    volumes:
+      - pg_twenty:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U twenty"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [marketing-net]
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  twenty:
+    image: twentyhq/twenty:latest
+    container_name: marketing-twenty
+    restart: unless-stopped
+    depends_on:
+      twenty-db: {condition: service_healthy}
+    environment:
+      PG_DATABASE_URL: postgresql://twenty:${TWENTY_DB_PASSWORD:-twenty}@twenty-db:5432/twenty
+      SERVER_URL: ${TWENTY_SERVER_URL:-http://localhost:3000}
+      APP_SECRET: ${TWENTY_APP_SECRET}
+      STORAGE_URL: ${TWENTY_STORAGE_URL:-http://localhost:3000}
+    ports:
+      - "3000:3000"
+    networks: [marketing-net]
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+  # ─── n8n ──────────────────────────────────────────────────────────────
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: marketing-n8n
+    restart: unless-stopped
+    environment:
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: postgres
+      DB_POSTGRESDB_PORT: 5432
+      DB_POSTGRESDB_DATABASE: ${POSTGRES_DB:-marketing}
+      DB_POSTGRESDB_USER: ${POSTGRES_USER:-marketing}
+      DB_POSTGRESDB_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+      N8N_HOST: ${N8N_HOST:-localhost}
+      N8N_PORT: 5678
+      N8N_PROTOCOL: http
+      WEBHOOK_URL: ${N8N_WEBHOOK_URL:-http://localhost:5678/}
+      GENERIC_TIMEZONE: ${TZ:-UTC}
+    volumes:
+      - ./data/n8n:/home/node/.n8n
+      - ./config/n8n-workflows:/workflows:ro
+    ports:
+      - "5678:5678"
+    networks: [marketing-net]
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+  # ─── Ollama (local embeddings, optional) ──────────────────────────────
+  ollama:
+    image: ollama/ollama:latest
+    container_name: marketing-ollama
+    restart: unless-stopped
+    volumes:
+      - ollama_data:/root/.ollama
+    ports:
+      - "11434:11434"
+    networks: [marketing-net]
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+
+  # ─── Caddy reverse proxy (localhost) ──────────────────────────────────
+  caddy:
+    image: caddy:2-alpine
+    container_name: marketing-caddy
+    restart: unless-stopped
+    volumes:
+      - ./config/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    ports:
+      - "80:80"
+      - "443:443"
+    networks: [marketing-net]
+    deploy:
+      resources:
+        limits:
+          memory: 128M

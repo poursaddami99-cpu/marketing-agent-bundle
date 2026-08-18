@@ -1,0 +1,34 @@
+{
+  "mcpServers": {
+    "postiz": {
+      "command": "node",
+      "args": ["/usr/local/lib/node_modules/@postiz/agent/mcp-server.js"],
+      "env": {
+        "POSTIZ_API_KEY": "${POSTIZ_API_KEY}",
+        "POSTIZ_BACKEND_DOMAIN": "${POSTIZ_BACKEND_DOMAIN}"
+      }
+    },
+    "listmonk": {
+      "command": "python",
+      "args": ["-m", "listmonk_mcp"],
+      "env": {
+        "LISTMONK_URL": "http://localhost:9000",
+        "LISTMONK_USER": "marketing",
+        "LISTMONK_PASSWORD": "${LISTMONK_DB_PASSWORD}"
+      }
+    },
+    "twenty": {
+      "command": "npx",
+      "args": ["twenty-crm-mcp-server"],
+      "env": {
+        "TWENTY_URL": "http://localhost:3000",
+        "TWENTY_TOKEN": "${TWENTY_API_TOKEN}"
+      }
+    },
+    "browser-use": {
+      "command": "python",
+      "args": ["-m", "browser_use.mcp"],
+      "env": {}
+    }
+  }
+}

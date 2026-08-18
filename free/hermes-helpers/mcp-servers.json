@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "postiz": {
+      "command": "node",
+      "args": ["/usr/local/lib/node_modules/@postiz/agent/mcp-server.js"],
+      "env": {
+        "POSTIZ_API_KEY": "${POSTIZ_API_KEY}",
+        "POSTIZ_BACKEND_DOMAIN": "${POSTIZ_BACKEND_DOMAIN}"
+      }
+    },
+    "ollama": {
+      "command": "python",
+      "args": ["-m", "ollama_mcp"],
+      "env": {
+        "OLLAMA_URL": "http://localhost:11434"
+      }
+    }
+  }
+}

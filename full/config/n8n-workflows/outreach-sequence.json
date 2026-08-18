@@ -1,0 +1,82 @@
+{
+  "name": "outreach-sequence",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{}]
+        },
+        "interval": "everyDayAt9am"
+      },
+      "name": "Cron",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "http://twenty:3000/rest/opportunities?filter=stage[eq]:Outreach%20Ready",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "name": "Get Outreach Queue",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{$json[\"sequence_day\"]}}",
+              "operation": "equal",
+              "value2": 1
+            }
+          ]
+        }
+      },
+      "name": "Day 1?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://listmonk:9000/api/campaigns",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "jsonParameters": true,
+        "options": {},
+        "bodyParametersJson": "{\"name\":\"Outreach day 1\",\"subject\":\"{{$json[\"subject_line\"]}}\",\"type\":\"regular\",\"content_type\":\"html\",\"body\":\"{{$json[\"email_body\"]}}\",\"lists\":[1],\"subscribers\":[\"{{$json[\"email\"]}}\"]}"
+      },
+      "name": "Send via listmonk",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "=http://twenty:3000/rest/opportunities/{{$json[\"id\"]}}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "jsonParameters": true,
+        "options": {},
+        "bodyParametersJson": "{\"stage\":\"Outreach Day 1 Sent\"}"
+      },
+      "name": "Update CRM Stage",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [1120, 300]
+    }
+  ],
+  "connections": {
+    "Cron": {"main": [[{"node": "Get Outreach Queue", "type": "main", "index": 0}]]},
+    "Get Outreach Queue": {"main": [[{"node": "Day 1?", "type": "main", "index": 0}]]},
+    "Day 1?": {"main": [[{"node": "Send via listmonk", "type": "main", "index": 0}]]},
+    "Send via listmonk": {"main": [[{"node": "Update CRM Stage", "type": "main", "index": 0}]]}
+  }
+}

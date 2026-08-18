@@ -1,0 +1,149 @@
+# Free-Tier Kit — Hermes Marketing Agent — full stack
+# Only the services you need for $0 setup (no domain, no proxies).
+# 6 services total: Postiz, Postgres, Redis, n8n, Caddy, Ollama.
+# RAM usage ~2.3GB idle. Fits in 16GB M4 Mac mini.
+
+networks:
+  marketing-net:
+    driver: bridge
+    name: marketing-free-net
+
+volumes:
+  pg_data:
+  redis_data:
+  postiz_uploads:
+  ollama_data:
+  caddy_data:
+  caddy_config:
+  n8n_data:
+
+services:
+  # ─── Postgres (shared by Postiz + n8n) ───────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: free-pg
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-marketing}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+      POSTGRES_DB: ${POSTGRES_DB:-marketing}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-marketing}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [marketing-net]
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  # ─── Redis (Postiz queue) ───────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: free-redis
+    restart: unless-stopped
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks: [marketing-net]
+    deploy:
+      resources:
+        limits:
+          memory: 320M
+
+  # ─── Postiz ──────────────────────────────────────────────────────────
+  postiz:
+    image: ghcr.io/gitroomhq/postiz-app:latest
+    container_name: free-postiz
+    restart: unless-stopped
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-marketing}:${POSTGRES_PASSWORD:-changeme}@postgres:5432/${POSTGRES_DB:-marketing}
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${POSTIZ_JWT_SECRET}
+      BACKEND_DOMAIN: ${POSTIZ_BACKEND_DOMAIN:-http://localhost:4200/api}
+      FRONTEND_DOMAIN: ${POSTIZ_FRONTEND_DOMAIN:-http://localhost:4200}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      STORAGE_URL: postiz_uploads
+      NEXT_PUBLIC_BACKEND_URL: ${POSTIZ_BACKEND_DOMAIN:-http://localhost:4200/api}
+    volumes:
+      - postiz_uploads:/app/uploads
+    ports:
+      - "4200:4200"
+    networks: [marketing-net]
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+
+  # ─── n8n ─────────────────────────────────────────────────────────────
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: free-n8n
+    restart: unless-stopped
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: postgres
+      DB_POSTGRESDB_PORT: 5432
+      DB_POSTGRESDB_DATABASE: ${POSTGRES_DB:-marketing}
+      DB_POSTGRESDB_USER: ${POSTGRES_USER:-marketing}
+      DB_POSTGRESDB_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+      N8N_HOST: ${N8N_HOST:-localhost}
+      N8N_PORT: 5678
+      N8N_PROTOCOL: http
+      WEBHOOK_URL: ${N8N_WEBHOOK_URL:-http://localhost:5678/}
+      GENERIC_TIMEZONE: ${TZ:-UTC}
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./config/n8n-workflows:/workflows:ro
+    ports:
+      - "5678:5678"
+    networks: [marketing-net]
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+  # ─── Ollama (optional embeddings) ────────────────────────────────────
+  ollama:
+    image: ollama/ollama:latest
+    container_name: free-ollama
+    restart: unless-stopped
+    volumes:
+      - ollama_data:/root/.ollama
+    ports:
+      - "11434:11434"
+    networks: [marketing-net]
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+
+  # ─── Caddy reverse proxy ─────────────────────────────────────────────
+  caddy:
+    image: caddy:2-alpine
+    container_name: free-caddy
+    restart: unless-stopped
+    volumes:
+      - ./config/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    ports:
+      - "80:80"
+    networks: [marketing-net]
+    deploy:
+      resources:
+        limits:
+          memory: 128M

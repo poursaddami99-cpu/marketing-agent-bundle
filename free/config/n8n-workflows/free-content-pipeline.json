@@ -1,0 +1,47 @@
+{
+  "name": "free-content-pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {"interval": [{}]},
+        "interval": "everyDayAt7am"
+      },
+      "name": "Cron",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://ollama:11434/api/embeddings",
+        "jsonParameters": true,
+        "options": {},
+        "bodyParametersJson": "{\"model\":\"nomic-embed-text\",\"prompt\":\"{{$json[\"brief\"]}}\"}"
+      },
+      "name": "Generate Embedding",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://postiz:4200/api/public/v1/posts",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "jsonParameters": true,
+        "options": {},
+        "bodyParametersJson": "{\"type\":\"schedule\",\"date\":\"{{$json[\"send_at\"]}}\",\"posts\":[{\"integration\":{\"id\":\"{{$json[\"integration_id\"]}}\"},\"value\":[{\"content\":\"{{$json[\"content\"]}}\"}]}]}"
+      },
+      "name": "Schedule Post",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [680, 300]
+    }
+  ],
+  "connections": {
+    "Cron": {"main": [[{"node": "Generate Embedding", "type": "main", "index": 0}]]},
+    "Generate Embedding": {"main": [[{"node": "Schedule Post", "type": "main", "index": 0}]]}
+  }
+}

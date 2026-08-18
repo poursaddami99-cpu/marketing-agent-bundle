@@ -1,0 +1,41 @@
+{
+  "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.6998.45 Safari/537.36",
+  "platform": "MacIntel",
+  "screen": {
+    "width": 3024,
+    "height": 1964
+  },
+  "viewport": {
+    "width": 2984,
+    "height": 1833
+  },
+  "color_depth": 24,
+  "pixel_ratio": 2,
+  "locale": "en-GB",
+  "accept_language": "en-GB,en;q=0.9",
+  "timezone": "America/New_York",
+  "hardware_concurrency": 12,
+  "device_memory": 16,
+  "webgl_vendor": "Apple Inc.",
+  "webgl_renderer": "ANGLE (Apple, Apple M4 Pro, OpenGL 4.1)",
+  "chrome_version": "134.0.6998.45",
+  "sec_ch_ua": "\"Chromium\";v=\"134\", \"Not(A:Brand\";v=\"24\", \"Google Chrome\";v=\"134\"",
+  "sec_ch_ua_platform": "\"macOS\"",
+  "sec_ch_ua_mobile": "?0",
+  "patchright_flags": {
+    "ignore_default_args": [
+      "--enable-automation"
+    ],
+    "args": [
+      "--disable-blink-features=AutomationControlled",
+      "--disable-features=IsolateOrigins,site-per-process",
+      "--disable-site-isolation-trials",
+      "--lang=en-GB"
+    ],
+    "init_scripts": [
+      "Object.defineProperty(navigator, 'webdriver', {get: () => undefined})",
+      "Object.defineProperty(navigator, 'plugins', {get: () => [1,2,3,4,5]})",
+      "Object.defineProperty(navigator, 'languages', {get: () => ['en-GB', 'en']})"
+    ]
+  }
+}

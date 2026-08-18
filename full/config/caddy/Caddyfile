@@ -1,0 +1,33 @@
+# Caddy reverse proxy for local access
+# All services stay on localhost. Cloudflare Tunnel (when configured) provides external access.
+
+:80 {
+    # Postiz
+    @postiz host postiz.localhost
+    handle @postiz {
+        reverse_proxy postiz:4200
+    }
+
+    # Listmonk
+    @listmonk host listmonk.localhost
+    handle @listmonk {
+        reverse_proxy listmonk:9000
+    }
+
+    # Twenty CRM
+    @twenty host twenty.localhost
+    handle @twenty {
+        reverse_proxy twenty:3000
+    }
+
+    # n8n
+    @n8n host n8n.localhost
+    handle @n8n {
+        reverse_proxy n8n:5678
+    }
+
+    # Default dashboard — choose one to land on
+    handle /* {
+        redir https://n8n.localhost
+    }
+}

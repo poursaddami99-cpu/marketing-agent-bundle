@@ -1,0 +1,86 @@
+{
+  "name": "marketing-content-pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{}]
+        },
+        "interval": "everyDayAt7am"
+      },
+      "name": "Cron",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://ollama:11434/api/embeddings",
+        "jsonParameters": true,
+        "options": {},
+        "bodyParametersJson": "{\"model\":\"nomic-embed-text\",\"prompt\":\"{{$json[\"brief\"]}}\"}"
+      },
+      "name": "Generate Embedding",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=http://listmonk:9000/api/subscribers?query=subscribers.list_id+ANY+({{$json[\"list_ids\"]}})",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "name": "Fetch Audience",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://postiz:4200/api/public/v1/posts",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "jsonParameters": true,
+        "options": {},
+        "bodyParametersJson": "{\"type\":\"schedule\",\"date\":\"{{$json[\"send_at\"]}}\",\"posts\":[{\"integration\":{\"id\":\"{{$json[\"integration_id\"]}}\"},\"value\":[{\"content\":\"{{$json[\"content\"]}}\"}]}]}"
+      },
+      "name": "Schedule Post",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://twenty:3000/rest/activities",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "jsonParameters": true,
+        "options": {},
+        "bodyParametersJson": "{\"type\":\"NOTE\",\"title\":\"Content published\",\"body\":\"Posted to {{$json[\"platform\"]}}\",\"personId\":\"{{$json[\"person_id\"]}}\"}"
+      },
+      "name": "Log to CRM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [1120, 300]
+    }
+  ],
+  "connections": {
+    "Cron": {
+      "main": [[{"node": "Generate Embedding", "type": "main", "index": 0}]]
+    },
+    "Generate Embedding": {
+      "main": [[{"node": "Fetch Audience", "type": "main", "index": 0}]]
+    },
+    "Fetch Audience": {
+      "main": [[{"node": "Schedule Post", "type": "main", "index": 0}]]
+    },
+    "Schedule Post": {
+      "main": [[{"node": "Log to CRM", "type": "main", "index": 0}]]
+    }
+  }
+}
